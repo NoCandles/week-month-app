@@ -1,0 +1,90 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  darkMode: 'class',
+  content: ['./src/renderer/**/*.{js,jsx,ts,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        primary: {
+          50: '#f5f3ff',
+          100: '#ede9fe',
+          200: '#ddd6fe',
+          300: '#c4b5fd',
+          400: '#a78bfa',
+          500: '#8b5cf6',
+          600: '#7c3aed',
+          700: '#6d28d9',
+          800: '#5b21b6',
+          900: '#4c1d95',
+        },
+        coral: {
+          50: '#fff1f2',
+          100: '#ffe4e6',
+          200: '#fecdd3',
+          300: '#fda4af',
+          400: '#fb7185',
+          500: '#f43f5e',
+          600: '#e11d48',
+          700: '#be123c',
+          800: '#9f1239',
+          900: '#881337',
+        },
+        mint: {
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+          800: '#065f46',
+          900: '#064e3b',
+        },
+      },
+      fontFamily: {
+        sans: ['"Noto Sans SC"', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
+        display: ['Outfit', '"Lexend"', 'sans-serif'],
+      },
+      boxShadow: {
+        'soft': '0 2px 15px -3px rgba(139, 92, 246, 0.08), 0 4px 6px -4px rgba(139, 92, 246, 0.05)',
+        'medium': '0 4px 25px -5px rgba(139, 92, 246, 0.15), 0 8px 10px -6px rgba(139, 92, 246, 0.08)',
+        'bold': '0 8px 35px -8px rgba(139, 92, 246, 0.25), 0 16px 20px -12px rgba(139, 92, 246, 0.15)',
+        'glow': '0 0 25px rgba(139, 92, 246, 0.3), 0 0 50px rgba(139, 92, 246, 0.1)',
+        'coral-glow': '0 0 25px rgba(244, 63, 94, 0.3), 0 0 50px rgba(244, 63, 94, 0.1)',
+        'mint-glow': '0 0 25px rgba(16, 185, 129, 0.3), 0 0 50px rgba(16, 185, 129, 0.1)',
+        'inner': 'inset 0 2px 4px 0 rgba(139, 92, 246, 0.06)',
+      },
+      backgroundImage: {
+        'gradient-primary': 'linear-gradient(135deg, #7c3aed 0%, #a78bfa 50%, #c4b5fd 100%)',
+        'gradient-coral': 'linear-gradient(135deg, #f43f5e 0%, #fb7185 50%, #fda4af 100%)',
+        'gradient-mint': 'linear-gradient(135deg, #059669 0%, #10b981 50%, #34d399 100%)',
+        'gradient-surface': 'linear-gradient(180deg, #faf5ff 0%, #fff1f2 50%, #f0fdf4 100%)',
+        'gradient-card': 'linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(250,245,255,0.85) 100%)',
+        'gradient-hero': 'linear-gradient(160deg, #7c3aed 0%, #a78bfa 30%, #f43f5e 70%, #10b981 100%)',
+      },
+      animation: {
+        'float': 'float 6s ease-in-out infinite',
+        'float-delayed': 'float 6s ease-in-out 3s infinite',
+        'shimmer': 'shimmer 3s ease-in-out infinite',
+        'pulse-soft': 'pulse-soft 3s ease-in-out infinite',
+      },
+      keyframes: {
+        float: {
+          '0%, 100%': { transform: 'translateY(0) rotate(0deg)' },
+          '50%': { transform: 'translateY(-20px) rotate(3deg)' },
+        },
+        shimmer: {
+          '0%, 100%': { opacity: '0.5' },
+          '50%': { opacity: '0.8' },
+        },
+        'pulse-soft': {
+          '0%, 100%': { opacity: '0.4' },
+          '50%': { opacity: '0.7' },
+        },
+      },
+    },
+  },
+  plugins: [],
+}

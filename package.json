@@ -1,0 +1,80 @@
+{
+  "name": "week-month-app",
+  "version": "1.0.0",
+  "description": "程序员AI周报自动生成桌面应用",
+  "main": "./out/main/index.js",
+  "author": "week-month-app",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "package": "electron-vite build && cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder --win",
+    "clean": "rm -rf out release"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-code": "^2.1.148",
+    "@electron-toolkit/utils": "^4.0.0",
+    "axios": "^1.16.1",
+    "buffer": "^6.0.3",
+    "date-fns": "^3.3.1",
+    "docx": "^8.5.0",
+    "docx-templates": "^4.15.0",
+    "electron-store": "^8.1.0",
+    "fs-extra": "^11.3.5",
+    "isomorphic-git": "^1.38.2",
+    "lucide-react": "^0.344.0",
+    "mammoth": "^1.12.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.22.2",
+    "simple-git": "^3.36.0",
+    "zustand": "^4.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.19",
+    "@types/react": "^18.2.57",
+    "@types/react-dom": "^18.2.19",
+    "@vitejs/plugin-react": "^4.2.1",
+    "autoprefixer": "^10.4.17",
+    "cross-env": "^10.1.0",
+    "electron": "^28.2.3",
+    "electron-builder": "^24.13.3",
+    "electron-vite": "^2.0.0",
+    "postcss": "^8.4.35",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.3.3",
+    "vite": "^5.1.4"
+  },
+  "build": {
+    "appId": "com.week-month-app",
+    "productName": "周报生成器",
+    "icon": "resources/icon.png",
+    "directories": {
+      "output": "release"
+    },
+    "electronDownload": {
+      "mirror": "https://npmmirror.com/mirrors/electron/"
+    },
+    "extraResources": [
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "resources/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "icon": "resources/icon.ico",
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
