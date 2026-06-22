@@ -3,9 +3,6 @@
 > 桌面端 AI 周报助手 + 可爱桌宠小猫 🐱  
 > 自动抓取 Git 提交记录，AI 一键生成专业周报/月报，累了还能撸猫！
 
-<p align="center">
-  <img src="resources/icon.png" width="128" alt="icon" />
-</p>
 
 ---
 
