@@ -15,7 +15,8 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     apiKey: '',
     apiUrl: 'https://api.openai.com/v1',
     model: 'gpt-3.5-turbo',
-    style: 'detailed'
+    style: 'detailed',
+    customPrompt: ''
   },
 
   setAIConfig: (config) => {

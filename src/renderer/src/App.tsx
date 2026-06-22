@@ -11,6 +11,7 @@ import Home from './pages/Home'
 import GenerateReport from './pages/GenerateReport'
 import Settings from './pages/Settings'
 import Setup from './pages/Setup'
+import Pet from './pages/Pet'
 
 function App() {
   const [initReady, setInitReady] = useState(false)
@@ -71,6 +72,7 @@ function App() {
         <Route path="/home" element={isAuthenticated ? <Home /> : <Navigate to="/setup" replace />} />
         <Route path="/generate/:type" element={isAuthenticated ? <GenerateReport /> : <Navigate to="/setup" replace />} />
         <Route path="/settings" element={isAuthenticated ? <Settings /> : <Navigate to="/setup" replace />} />
+        <Route path="/pet" element={<Pet />} />
         <Route path="*" element={<Navigate to={isAuthenticated ? '/home' : '/setup'} replace />} />
       </Routes>
     </HashRouter>

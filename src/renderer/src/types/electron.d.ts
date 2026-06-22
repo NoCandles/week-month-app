@@ -93,6 +93,37 @@ declare global {
       clipboard: {
         writeText: (text: string) => Promise<{ success: boolean; error?: string }>
       }
+      // 桌宠模式 API
+      pet: {
+        toggleSize: (expanded: boolean) => Promise<{ success: boolean }>
+        move: (x: number, y: number) => Promise<{ success: boolean }>
+        moveDelta: (dx: number, dy: number) => Promise<{ success: boolean }>
+        resizeHeight: (height: number) => Promise<{ success: boolean }>
+        toggleMode: () => Promise<{ success: boolean; isPetMode?: boolean }>
+        getLottiePath: () => Promise<{ path: string }>
+        checkRepos: (paths: string[]) => Promise<{ success: boolean; repos?: Array<{ path: string; name: string; isRepo: boolean }> }>
+        getAuthorsMulti: (paths: string[]) => Promise<{ success: boolean; authors?: Array<{ name: string; email: string }>; error?: string }>
+        getBranchesMulti: (paths: string[]) => Promise<{ success: boolean; branches?: Record<string, string[]>; error?: string }>
+        getCommitsMulti: (args: {
+          paths: string[]
+          since: string
+          until: string
+          authorEmail?: string
+          refs?: Record<string, string[]>
+        }) => Promise<{
+          success: boolean
+          commits?: Array<{
+            id: string
+            message: string
+            date: string
+            authorEmail: string
+            authorName: string
+            repository: string
+          }>
+          error?: string
+        }>
+        getIsPetMode: () => Promise<{ isPetMode: boolean }>
+      }
     }
   }
 }

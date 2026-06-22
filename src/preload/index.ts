@@ -45,6 +45,26 @@ const electronAPI = {
   },
   clipboard: {
     writeText: (text: string) => ipcRenderer.invoke('clipboard:writeText', text)
+  },
+  // 桌宠模式 API
+  pet: {
+    toggleSize: (expanded: boolean) => ipcRenderer.invoke('pet:toggleSize', expanded),
+    move: (x: number, y: number) => ipcRenderer.invoke('pet:move', { x, y }),
+    moveDelta: (dx: number, dy: number) => ipcRenderer.invoke('pet:moveDelta', dx, dy),
+    resizeHeight: (height: number) => ipcRenderer.invoke('pet:resizeHeight', height),
+    toggleMode: () => ipcRenderer.invoke('pet:toggleMode'),
+    getLottiePath: () => ipcRenderer.invoke('pet:getLottiePath'),
+    checkRepos: (paths: string[]) => ipcRenderer.invoke('pet:checkRepos', { paths }),
+    getAuthorsMulti: (paths: string[]) => ipcRenderer.invoke('pet:getAuthorsMulti', { paths }),
+    getBranchesMulti: (paths: string[]) => ipcRenderer.invoke('pet:getBranchesMulti', { paths }),
+    getCommitsMulti: (args: {
+      paths: string[]
+      since: string
+      until: string
+      authorEmail?: string
+      refs?: Record<string, string>
+    }) => ipcRenderer.invoke('pet:getCommitsMulti', args),
+    getIsPetMode: () => ipcRenderer.invoke('pet:getIsPetMode')
   }
 }
 

@@ -1,20 +1,19 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, Notification, nativeImage, clipboard } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, clipboard } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import Store from 'electron-store'
-import { readFile, writeFile } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import { generateDocx } from './services/docx'
 import git from 'isomorphic-git'
 import fs from 'fs'
 import axios from 'axios'
-import { format, startOfWeek, endOfWeek } from 'date-fns'
 import { t } from './i18n'
 
 const store = new Store()
 
-let mainWindow: BrowserWindow | null = null
-let tray: Tray | null = null
+let petWindow: BrowserWindow | null = null
 let forceQuit = false
+let isPetMode = false // 当前是否为桌宠模式
 
 // 获取图标路径（兼容开发和生产环境）
 function getIconPath(): string {
@@ -26,16 +25,25 @@ function getIconPath(): string {
   return join(__dirname, '../../resources/icon.png')
 }
 
-function createWindow(): void {
-  mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 1024,
-    minHeight: 700,
+function getLottiePath(): string {
+  if (app.isPackaged) {
+    return join(process.resourcesPath!, 'cat-movement.json')
+  }
+  return join(__dirname, '../../resources/cat-movement.json')
+}
+
+function createPetWindow(): void {
+  petWindow = new BrowserWindow({
+    width: 160,
+    height: 180,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    resizable: false,
+    skipTaskbar: true,
     show: false,
     icon: getIconPath(),
-    backgroundColor: '#1a1f2e',
-    autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -44,27 +52,29 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow?.show()
+  petWindow.on('ready-to-show', () => {
+    petWindow?.show()
+    // 默认放到右下角
+    const { workAreaSize } = require('electron').screen.getPrimaryDisplay()
+    petWindow?.setPosition(workAreaSize.width - 180, workAreaSize.height - 200)
   })
 
-  // 关闭窗口时隐藏到托盘，而非退出应用
-  mainWindow.on('close', (event) => {
+  // 关闭桌宠窗口时直接退出应用（没有托盘，无法恢复）
+  petWindow.on('close', (event) => {
     if (!forceQuit) {
       event.preventDefault()
-      mainWindow?.hide()
+      forceQuit = true
+      petWindow?.destroy()
+      app.quit()
     }
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
-
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    petWindow.loadURL(process.env['ELECTRON_RENDERER_URL'] + '#/pet')
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    petWindow.loadFile(join(__dirname, '../renderer/index.html'), {
+      hash: '/pet'
+    })
   }
 }
 
@@ -92,7 +102,181 @@ app.whenReady().then(() => {
     }
   })
 
-  // AI 生成报告（在主进程中调用，避免渲染进程 CORS 问题）
+  // 窗口控制 IPC - 只调整宽度，高度由渲染层自适应控制
+  ipcMain.handle('pet:toggleSize', async (_, expanded: boolean) => {
+    if (!petWindow) return { success: false }
+    const width = expanded ? 380 : 160
+    // 高度由渲染层通过 resizeHeight 控制，这里先设置一个最小高度
+    const minHeight = expanded ? 320 : 120
+    petWindow.setSize(width, minHeight)
+    return { success: true }
+  })
+
+  ipcMain.handle('pet:move', async (_, { x, y }) => {
+    if (!petWindow) return { success: false }
+    petWindow.setPosition(x, y)
+    return { success: true }
+  })
+
+  ipcMain.handle('pet:moveDelta', async (_, dx, dy) => {
+    if (!petWindow) return { success: false }
+    const [x, y] = petWindow.getPosition()
+    petWindow.setPosition(x + dx, y + dy)
+    return { success: true }
+  })
+
+  ipcMain.handle('pet:toggleMode', async () => {
+    isPetMode = !isPetMode
+    if (isPetMode) {
+      if (!petWindow) createPetWindow()
+      else petWindow.show()
+    } else {
+      petWindow?.hide()
+    }
+    return { success: true, isPetMode }
+  })
+
+  ipcMain.handle('pet:getLottiePath', async () => {
+    return { path: getLottiePath() }
+  })
+
+  // 批量检查文件夹是否为 Git 仓库
+  ipcMain.handle('pet:checkRepos', async (_, { paths }: { paths: string[] }) => {
+    const results = await Promise.all(
+      paths.map(async (p) => {
+        try {
+          const gitDir = join(p, '.git')
+          const exists = fs.existsSync(gitDir)
+          return { path: p, isRepo: exists, name: p.split(/[/\\]/).pop() || p }
+        } catch {
+          return { path: p, isRepo: false, name: p }
+        }
+      })
+    )
+    return { success: true, repos: results.filter(r => r.isRepo) }
+  })
+
+  // 多仓库获取作者（合并去重）
+  ipcMain.handle('pet:getAuthorsMulti', async (_, { paths }: { paths: string[] }) => {
+    try {
+      const allAuthors = new Map<string, { name: string; email: string }>()
+      for (const localPath of paths) {
+        const gitDir = join(localPath, '.git')
+        if (!fs.existsSync(gitDir)) continue
+        const commits = await git.log({ fs, dir: localPath, depth: 2000 })
+        for (const c of commits) {
+          const email = c.commit.author.email || ''
+          const name = c.commit.author.name || ''
+          if (email && !allAuthors.has(email)) {
+            allAuthors.set(email, { name, email })
+          }
+        }
+      }
+      return { success: true, authors: Array.from(allAuthors.values()) }
+    } catch (error: any) {
+      return { success: false, error: error.message }
+    }
+  })
+
+  // 多仓库获取分支
+  ipcMain.handle('pet:getBranchesMulti', async (_, { paths }: { paths: string[] }) => {
+    try {
+      const result: Record<string, string[]> = {}
+      for (const localPath of paths) {
+        const gitDir = join(localPath, '.git')
+        if (!fs.existsSync(gitDir)) continue
+        const branches = await git.listBranches({ fs, dir: localPath })
+        result[localPath] = branches
+      }
+      return { success: true, branches: result }
+    } catch (error: any) {
+      return { success: false, error: error.message }
+    }
+  })
+
+  // 多仓库获取 commits（按仓库分组）
+  ipcMain.handle('pet:getCommitsMulti', async (_, { paths, since, until, authorEmail, refs }: {
+    paths: string[]
+    since: string
+    until: string
+    authorEmail?: string
+    refs?: Record<string, string[]>
+  }) => {
+    try {
+      const sinceDate = new Date(since).getTime()
+      const untilDate = new Date(until).getTime()
+      const allCommits: any[] = []
+
+      for (const localPath of paths) {
+        const gitDir = join(localPath, '.git')
+        if (!fs.existsSync(gitDir)) continue
+
+        const repoRefs = refs?.[localPath]
+        const branchList = repoRefs && repoRefs.length > 0 ? repoRefs : [undefined]
+
+        for (const ref of branchList) {
+          const logOpts: any = { fs, dir: localPath, depth: 1000 }
+          if (ref) logOpts.ref = ref
+          try {
+            const commits = await git.log(logOpts)
+
+            const filtered = commits
+              .filter((commit: any) => {
+                try {
+                  const commitTime = commit.commit.author.timestamp * 1000
+                  if (commitTime < sinceDate || commitTime > untilDate) return false
+                  if (authorEmail && authorEmail.trim()) {
+                    const author = authorEmail.trim().toLowerCase()
+                    const commitAuthor = commit.commit.author.email?.toLowerCase() || ''
+                    const commitName = commit.commit.author.name?.toLowerCase() || ''
+                    if (!commitAuthor.includes(author) && !commitName.includes(author)) return false
+                  }
+                  return true
+                } catch { return false }
+              })
+              .map((commit: any) => ({
+                id: commit.oid,
+                message: commit.commit.message,
+                date: new Date(commit.commit.author.timestamp * 1000).toISOString(),
+                authorEmail: commit.commit.author.email,
+                authorName: commit.commit.author.name,
+                repository: localPath,
+                branch: ref || 'HEAD'
+              }))
+
+            allCommits.push(...filtered)
+          } catch (e) {
+            console.error(`Error fetching commits from ${localPath} ref ${ref}:`, e)
+          }
+        }
+      }
+
+      // 去重（按 commit id）
+      const seen = new Set<string>()
+      const deduped = allCommits.filter((c) => {
+        if (seen.has(c.id)) return false
+        seen.add(c.id)
+        return true
+      })
+
+      return { success: true, commits: deduped }
+    } catch (error: any) {
+      return { success: false, error: error.message }
+    }
+  })
+
+  ipcMain.handle('pet:resizeHeight', async (_, height: number) => {
+    if (!petWindow) return { success: false }
+    const [x, y] = petWindow.getPosition()
+    const [w] = petWindow.getSize()
+    petWindow.setSize(w, height)
+    return { success: true }
+  })
+
+  ipcMain.handle('pet:getIsPetMode', async () => {
+    return { isPetMode }
+  })
+
   ipcMain.handle('ai:generateReport', async (_, { config, commits, type, style, customPrompt }) => {
     try {
       const styleDescriptions: Record<string, string> = {
@@ -229,7 +413,7 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('dialog:openFile', async (_, options) => {
-    const result = await dialog.showOpenDialog(mainWindow!, {
+    const result = await dialog.showOpenDialog(petWindow!, {
       properties: ['openFile'],
       filters: options?.filters || [{ name: 'Word Documents', extensions: ['docx'] }]
     })
@@ -237,14 +421,14 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('dialog:selectDirectory', async () => {
-    const result = await dialog.showOpenDialog(mainWindow!, {
+    const result = await dialog.showOpenDialog(petWindow!, {
       properties: ['openDirectory']
     })
     return result
   })
 
   ipcMain.handle('dialog:saveFile', async (_, options) => {
-    const result = await dialog.showSaveDialog(mainWindow!, {
+    const result = await dialog.showSaveDialog(petWindow!, {
       defaultPath: options?.defaultPath,
       filters: [{ name: 'Word Documents', extensions: ['docx'] }]
     })
@@ -253,7 +437,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('file:generateDocx', async (_, options) => {
     try {
-      const result = await dialog.showSaveDialog(mainWindow!, {
+      const result = await dialog.showSaveDialog(petWindow!, {
         defaultPath: options?.defaultPath || 'report.docx',
         filters: [{ name: 'Word Documents', extensions: ['docx'] }]
       })
@@ -278,7 +462,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('file:saveFile', async (_, options) => {
     try {
-      const result = await dialog.showSaveDialog(mainWindow!, {
+      const result = await dialog.showSaveDialog(petWindow!, {
         defaultPath: options?.defaultPath,
         filters: [{ name: 'Word Documents', extensions: ['docx'] }]
       })
@@ -479,209 +663,17 @@ app.whenReady().then(() => {
     }
   })
 
-  // 创建系统托盘
-  createTray()
+  // 不再创建托盘，只保留桌面宠物
+  // createTray()
 
-  createWindow()
+  // 只创建桌宠窗口，完整窗口按需打开
+  createPetWindow()
 
   app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createPetWindow()
   })
 })
 
-function createTray() {
-  // 使用真实图标（16x16 或根据系统缩放）
-  const iconPath = getIconPath()
-  const trayIcon = nativeImage.createFromPath(iconPath)
-  // 托盘通常需要小尺寸，缩放适配
-  const resizedIcon = trayIcon.resize({ width: 16, height: 16 })
-
-  // 创建托盘菜单
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: t('trayGenerate'),
-      click: async () => {
-        await generateWeeklyReportFromTray()
-      }
-    },
-    { type: 'separator' },
-    {
-      label: t('trayOpen'),
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show()
-          mainWindow.focus()
-        }
-      }
-    },
-    {
-      label: t('trayExit'),
-      click: () => {
-        forceQuit = true
-        app.quit()
-      }
-    }
-  ])
-
-  tray = new Tray(resizedIcon)
-  tray.setToolTip(t('trayTooltip'))
-  tray.setContextMenu(contextMenu)
-
-  tray.on('click', () => {
-    if (mainWindow) {
-      mainWindow.show()
-      mainWindow.focus()
-    }
-  })
-}
-
-async function generateWeeklyReportFromTray() {
-  try {
-    // 显示通知
-    new Notification({
-      title: t('notifGeneratingTitle'),
-      body: t('notifGeneratingBody')
-    }).show()
-
-    // 获取配置
-    const aiConfig = store.get('aiConfig') as any
-    const gitEmail = (store.get('gitEmail') as string) || ''
-    const gitLocalPaths = (store.get('gitLocalPaths') as string[]) || []
-
-    if (!gitLocalPaths || gitLocalPaths.length === 0) {
-      new Notification({
-        title: t('notifFailTitle'),
-        body: t('notifFailNoRepo')
-      }).show()
-      return
-    }
-
-    // 计算本周时间范围
-    const now = new Date()
-    const start = startOfWeek(now, { weekStartsOn: 1 })
-    const end = endOfWeek(now, { weekStartsOn: 1 })
-
-    // 获取提交记录
-    const allCommits: any[] = []
-    for (const localPath of gitLocalPaths) {
-      try {
-        const gitDir = join(localPath, '.git')
-        if (!fs.existsSync(gitDir)) continue
-
-        const commits = await git.log({
-          fs,
-          dir: localPath,
-          depth: 1000
-        })
-
-        const filteredCommits = commits
-          .filter((commit: any) => {
-            const commitTime = commit.commit.author.timestamp * 1000
-            if (commitTime < start.getTime() || commitTime > end.getTime()) return false
-            if (gitEmail && gitEmail.trim()) {
-              const author = gitEmail.trim().toLowerCase()
-              const commitAuthor = commit.commit.author.email?.toLowerCase() || ''
-              const commitName = commit.commit.author.name?.toLowerCase() || ''
-              if (!commitAuthor.includes(author) && !commitName.includes(author)) return false
-            }
-            return true
-          })
-          .map((commit: any) => ({
-            id: commit.oid,
-            message: commit.commit.message,
-            date: new Date(commit.commit.author.timestamp * 1000).toISOString(),
-            authorEmail: commit.commit.author.email,
-            authorName: commit.commit.author.name
-          }))
-
-        allCommits.push(...filteredCommits)
-      } catch (error) {
-        console.error('Error fetching commits from:', localPath, error)
-      }
-    }
-
-    if (allCommits.length === 0) {
-      new Notification({
-        title: t('notifFailTitle'),
-        body: t('notifFailNoCommit')
-      }).show()
-      return
-    }
-
-    // 生成报告内容
-    const prompt = t('weeklyPrompt')
-    const reportContent = await generateReportContent(aiConfig, allCommits, prompt)
-
-    // 保存到桌面
-    const desktopPath = join(app.getPath('home'), 'Desktop')
-    const fileName = `${t('weeklyReport')}-${format(now, 'yyyy-MM-dd')}.md`
-    const filePath = join(desktopPath, fileName)
-    
-    await writeFile(filePath, reportContent)
-
-    // 显示完成通知
-    new Notification({
-      title: t('notifSuccessTitle'),
-      body: `${t('notifSuccessBody')}${fileName}`
-    }).show()
-  } catch (error: any) {
-    console.error('Error generating weekly report:', error)
-    new Notification({
-      title: t('notifFailTitle'),
-      body: error.message || t('notifUnknownError')
-    }).show()
-  }
-}
-
-
-async function generateReportContent(aiConfig: any, commits: any[], prompt: string) {
-  // 构建提交记录文本
-  const commitsText = commits.map((c) => {
-    const date = format(new Date(c.date), 'yyyy-MM-dd')
-    return `[${date}] ${c.message}`
-  }).join('\n')
-
-  // 调用 AI API
-  const fullPrompt = `${prompt}\n\nGit Commits:\n${commitsText}`
-
-  let response
-  if (aiConfig.provider === 'anthropic') {
-    response = await axios.post(
-      `${aiConfig.apiUrl}/v1/messages`,
-      {
-        model: aiConfig.model,
-        max_tokens: 4096,
-        messages: [{ role: 'user', content: fullPrompt }]
-      },
-      {
-        headers: {
-          'x-api-key': aiConfig.apiKey,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json'
-        }
-      }
-    )
-    return response.data.content[0].text
-  } else {
-    response = await axios.post(
-      `${aiConfig.apiUrl}/chat/completions`,
-      {
-        model: aiConfig.model,
-        messages: [{ role: 'user', content: fullPrompt }],
-        temperature: 0.7
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${aiConfig.apiKey}`,
-          'content-type': 'application/json'
-        }
-      }
-    )
-    return response.data.choices[0].message.content
-  }
-}
-
 app.on('window-all-closed', () => {
-  // 窗口关闭时会隐藏到托盘，此处仅在强制退出时触发
   app.quit()
 })

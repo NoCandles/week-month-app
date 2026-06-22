@@ -34,6 +34,7 @@ export interface AIConfig {
   apiUrl: string
   model: string
   style: 'concise' | 'detailed' | 'formal'
+  customPrompt?: string
 }
 
 export interface ReportHistory {
